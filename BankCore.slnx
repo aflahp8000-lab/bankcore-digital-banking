@@ -1,0 +1,1 @@
+<Solution><Project Path="src/BankCore.Domain/BankCore.Domain.csproj"/><Project Path="src/BankCore.Application/BankCore.Application.csproj"/><Project Path="src/BankCore.Infrastructure/BankCore.Infrastructure.csproj"/><Project Path="src/BankCore.API/BankCore.API.csproj"/><Project Path="tests/BankCore.Tests/BankCore.Tests.csproj"/></Solution>
