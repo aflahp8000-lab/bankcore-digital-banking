@@ -41,4 +41,23 @@ Attempt insufficient funds, a self-transfer, a transfer from another customer's 
 Starter only: no real payment gateway, MFA, email verification, rate limiting, refresh tokens, KYC, regulated banking functionality, full chart of accounts, or production audit/monitoring. Top-up is intentionally unrestricted simulated money per request up to 1,000,000. Never use actual banking data. The included xUnit tests cover domain rules; SQL integration and concurrency tests are next steps. Build/test execution was not available in the authoring environment because .NET SDK was absent.
 
 # CI/CD
-GitHub Actions restores, builds and tests on main pushes and pull requests. Successful main builds publish a deployable API artifact. Hosting deployment is not configured. Configure SQL Server and JWT secrets in the hosting environment, never commit secrets.
+GitHub Actions restores, builds and tests on main pushes and pull requests. Successful main builds publish a deployable API artifact. CI also builds a Docker image and smoke-tests the public root endpoint. That smoke test does not exercise SQL Server.
+
+## Render deployment
+Create a Git-backed Docker web service from this repository, branch main, root directory repository root, Dockerfile ./Dockerfile. Configure the health check path / (process liveness only), and disable automatic deploys so CI controls deployment.
+- Render environment: ASPNETCORE_ENVIRONMENT=Production; ASPNETCORE_HTTP_PORTS=8080.
+- Render secret: Jwt__Key (a random key at least 32 bytes in UTF-8).
+- Render secret: ConnectionStrings__BankCore (reachable SQL Server connection string; use encrypted transport and certificate validation). Render PostgreSQL is not compatible with the existing SQL Server provider.
+- Optional Jwt__Issuer=BankCore and Jwt__Audience=BankCore.Client.
+- Initialize a new demo database once using the existing --init-db command from a trusted machine with the same SQL connection and JWT configuration. Do not run this on every deploy; do not mix EnsureCreated and migrations.
+- In GitHub Settings > Secrets and variables > Actions add RENDER_DEPLOY_HOOK using the private URL from Render service settings. Without it CI warns and skips deployment. With it only successful main builds request deployment of the tested commit.
+- Check the Render Events page for successful deployment and then test database-backed API endpoints. A successful hook response or root health check does not prove database connectivity or deployment completion.
+- Educational simulated-money API only; never store actual banking data or commit secret values.
+
+Local Docker test:
+```powershell
+docker build -t bankcore-api .
+docker run --rm -p 8080:8080 -e Jwt__Key -e ConnectionStrings__BankCore bankcore-api
+```
+Set both environment variables before running the container; localhost inside Docker is the container, not the host SQL Server.
+
