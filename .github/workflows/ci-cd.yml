@@ -34,3 +34,35 @@ jobs:
         with:
           name: bankcore-api
           path: publish
+
+      - name: Build Docker image
+        run: docker build --tag bankcore-api:ci .
+      - name: Smoke test container
+        shell: bash
+        run: |
+          docker run --detach --name bankcore-ci --publish 127.0.0.1:8080:8080 \
+            --env Jwt__Key=ci-only-placeholder-key-not-for-production-123456 \
+            bankcore-api:ci
+          trap 'docker logs bankcore-ci; docker rm -f bankcore-ci' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 2 http://127.0.0.1:8080/
+
+  deploy:
+    needs: build-test-publish
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger Render deployment of tested commit
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          COMMIT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          if [[ -z "$RENDER_DEPLOY_HOOK" ]]; then
+            echo "::warning::Render deployment skipped: RENDER_DEPLOY_HOOK is not configured."
+            exit 0
+          fi
+          separator='?'
+          if [[ "$RENDER_DEPLOY_HOOK" == *\?* ]]; then separator='&'; fi
+          curl --fail --silent --output /dev/null --max-time 60 --request POST "${RENDER_DEPLOY_HOOK}${separator}ref=${COMMIT_SHA}"
+          echo "Render deployment requested for $COMMIT_SHA; verify completion in Render Dashboard."
